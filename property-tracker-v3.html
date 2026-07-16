@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palisades Property Tracker — Millán Architect</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden}
+
+/* ── MAP full screen base ── */
+#map{position:fixed;inset:0;z-index:1}
+
+/* ── TOP BAR ── */
+#topbar{
+  position:fixed;top:12px;left:12px;right:12px;z-index:400;
+  display:flex;align-items:center;gap:8px;
+  background:rgba(255,255,255,0.97);backdrop-filter:blur(10px);
+  border-radius:12px;padding:8px 12px;
+  box-shadow:0 2px 20px rgba(0,0,0,0.15);
+  border:1px solid rgba(0,0,0,0.07);
+  transition:opacity .3s,transform .3s;
+}
+#topbar.hidden{opacity:0;pointer-events:none;transform:translateY(-60px)}
+
+#list-toggle-btn{
+  display:flex;align-items:center;gap:6px;flex-shrink:0;
+  background:#1d7a8c;color:#fff;border:none;border-radius:8px;
+  padding:7px 12px;cursor:pointer;font-size:13px;font-weight:600;
+  white-space:nowrap;transition:background .15s;
+}
+#list-toggle-btn:hover{background:#165e6e}
+#list-toggle-btn.active{background:#0f4550}
+
+#search-wrap{flex:1;position:relative;min-width:120px}
+#search-wrap svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#aaa;pointer-events:none}
+#search{width:100%;border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px 7px 30px;font-size:13px;background:#f9fafb;outline:none;font-family:inherit}
+#search:focus{border-color:#1d7a8c;background:#fff}
+
+.dd-wrap{position:relative;flex-shrink:0}
+.dd-btn{
+  display:flex;align-items:center;gap:5px;
+  border:1px solid #e5e7eb;border-radius:8px;padding:7px 10px;
+  background:#f9fafb;cursor:pointer;font-size:13px;color:#444;
+  white-space:nowrap;transition:border-color .15s;font-family:inherit;
+}
+.dd-btn:hover{border-color:#1d7a8c}
+.dd-btn.active-filter{border-color:#1d7a8c;background:#e6f4f6;color:#1d7a8c;font-weight:600}
+.dd-btn .chevron{font-size:10px;opacity:.6}
+
+.dd-menu{
+  display:none;position:absolute;top:calc(100% + 6px);left:0;
+  background:#fff;border:1px solid #e5e7eb;border-radius:10px;
+  box-shadow:0 6px 24px rgba(0,0,0,0.12);z-index:600;
+  min-width:200px;padding:5px;max-height:320px;overflow-y:auto;
+}
+.dd-menu.open{display:block}
+
+.dd-opt{
+  display:flex;align-items:center;gap:8px;padding:7px 10px;
+  border-radius:7px;cursor:pointer;font-size:13px;transition:background .1s;
+}
+.dd-opt:hover{background:#f0f9fa}
+.dd-opt input{accent-color:#1d7a8c;margin:0}
+.dd-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+
+#focus-btn{
+  flex-shrink:0;display:flex;align-items:center;gap:5px;
+  border:1px solid #e5e7eb;border-radius:8px;padding:7px 11px;
+  background:#f9fafb;cursor:pointer;font-size:13px;color:#555;
+  white-space:nowrap;transition:all .15s;font-family:inherit;
+}
+#focus-btn:hover{background:#1d7a8c;color:#fff;border-color:#1d7a8c}
+
+/* ── RESULT BADGE ── */
+#result-badge{
+  position:fixed;top:72px;left:50%;transform:translateX(-50%);z-index:390;
+  background:rgba(29,122,140,0.9);color:#fff;border-radius:20px;
+  padding:4px 14px;font-size:12px;pointer-events:none;
+  opacity:0;transition:opacity .25s;white-space:nowrap;
+}
+#result-badge.show{opacity:1}
+
+/* ── FOCUS EXIT ── */
+#focus-exit{
+  display:none;position:fixed;bottom:28px;left:50%;transform:translateX(-50%);
+  z-index:500;background:rgba(15,42,50,0.88);color:#fff;
+  border:none;border-radius:20px;padding:10px 22px;font-size:13px;
+  cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 2px 14px rgba(0,0,0,.3);
+  font-family:inherit;transition:background .15s;
+}
+#focus-exit:hover{background:rgba(29,122,140,0.95)}
+
+/* ── LEFT PANEL ── */
+#list-panel{
+  position:fixed;top:0;left:0;bottom:0;z-index:300;
+  width:320px;background:#fff;
+  box-shadow:3px 0 24px rgba(0,0,0,0.10);
+  display:flex;flex-direction:column;
+  transform:translateX(-100%);transition:transform .28s cubic-bezier(.4,0,.2,1);
+}
+#list-panel.open{transform:translateX(0)}
+
+#list-panel-header{
+  padding:16px 16px 14px;background:#1d7a8c;color:#fff;flex-shrink:0;
+  display:flex;align-items:flex-start;justify-content:space-between;
+}
+#list-panel-header h2{font-size:15px;font-weight:700;line-height:1.2}
+#list-panel-header .sub{font-size:11px;opacity:.75;margin-top:3px}
+#list-close{background:none;border:none;color:rgba(255,255,255,.75);font-size:18px;cursor:pointer;padding:2px 4px;line-height:1}
+#list-close:hover{color:#fff}
+
+#list-body{flex:1;overflow-y:auto}
+#list-body::-webkit-scrollbar{width:4px}
+#list-body::-webkit-scrollbar-thumb{background:#ddd;border-radius:4px}
+
+.prop-card{
+  padding:11px 14px;border-bottom:1px solid #f3f4f6;cursor:pointer;
+  transition:background .1s;
+}
+.prop-card:hover{background:#f8fdfe}
+.prop-card.selected{background:#e4f3f6;border-left:3px solid #1d7a8c}
+.card-addr{font-size:13px;font-weight:600;color:#111}
+.card-pocket{font-size:11px;color:#9ca3af;margin-top:1px}
+.card-row{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.p-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.stat-pill{font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px}
+.card-price{font-size:11px;color:#6b7280;margin-left:auto}
+
+/* ── RIGHT DETAIL PANEL ── */
+#detail-panel{
+  position:fixed;top:0;right:0;bottom:0;z-index:350;
+  width:390px;background:#fff;
+  box-shadow:-3px 0 24px rgba(0,0,0,0.10);
+  display:flex;flex-direction:column;
+  transform:translateX(100%);transition:transform .28s cubic-bezier(.4,0,.2,1);
+}
+#detail-panel.open{transform:translateX(0)}
+
+#detail-header{background:#1d7a8c;color:#fff;padding:16px;flex-shrink:0}
+#detail-header-top{display:flex;justify-content:space-between;align-items:flex-start}
+#detail-addr{font-size:17px;font-weight:700;line-height:1.25}
+#detail-pocket{font-size:12px;opacity:.8;margin-top:3px}
+#detail-close{background:none;border:none;color:rgba(255,255,255,.75);font-size:20px;cursor:pointer;padding:0 4px;line-height:1}
+#detail-close:hover{color:#fff}
+#detail-badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.badge{font-size:11px;font-weight:600;border-radius:12px;padding:3px 9px;background:rgba(255,255,255,.18);color:#fff}
+
+#detail-tabs{display:flex;border-bottom:1px solid #f0f0f0;padding:0 8px;flex-shrink:0;background:#fff}
+.dtab{
+  padding:10px 12px;font-size:12px;cursor:pointer;color:#6b7280;font-family:inherit;
+  border-bottom:2px solid transparent;transition:color .15s,border-color .15s;white-space:nowrap;
+}
+.dtab.active{color:#1d7a8c;border-bottom-color:#1d7a8c;font-weight:600}
+.dtab:hover:not(.active){color:#333}
+
+#detail-body{flex:1;overflow-y:auto;padding:16px}
+#detail-body::-webkit-scrollbar{width:4px}
+#detail-body::-webkit-scrollbar-thumb{background:#ddd;border-radius:4px}
+
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+
+/* Detail fields */
+.sec-title{font-size:10px;font-weight:700;color:#9ca3af;text-transform:uppercase;letter-spacing:.08em;margin:14px 0 8px;padding-bottom:4px;border-bottom:1px solid #f3f4f6}
+.sec-title:first-child{margin-top:0}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f{display:flex;flex-direction:column;gap:2px}
+.f.full{grid-column:1/-1}
+.fl{font-size:10px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.07em}
+.fv{font-size:13px;color:#111;line-height:1.5}
+.fv a{color:#1d7a8c;text-decoration:none}
+.fv a:hover{text-decoration:underline}
+.fv.em{color:#9ca3af;font-style:italic}
+.fv.hl{font-weight:600;color:#1d7a8c}
+
+.hz-row{display:flex;gap:6px;flex-wrap:wrap}
+.hz{font-size:11px;font-weight:500;padding:3px 10px;border-radius:12px}
+.hz-y{background:#fef2f2;color:#dc2626;border:1px solid #fca5a5}
+.hz-n{background:#f0fdf4;color:#16a34a;border:1px solid #86efac}
+.hz-vh{background:#fff1f2;color:#be123c;border:1px solid #fda4af;font-weight:700}
+.hz-u{background:#f9fafb;color:#6b7280;border:1px solid #e5e7eb}
+
+.notes-box{background:#f8f9fa;border-radius:8px;padding:12px;font-size:12px;color:#555;line-height:1.65;margin-top:4px}
+
+/* Agent card */
+.agent-card{background:#f8fdfe;border:1px solid #d0edf1;border-radius:8px;padding:12px;margin-bottom:10px}
+.agent-name{font-size:14px;font-weight:700;color:#1d7a8c;margin-bottom:8px}
+
+/* Legend */
+#legend{
+  position:fixed;bottom:28px;right:12px;z-index:300;
+  background:rgba(255,255,255,.96);border:1px solid #e5e7eb;border-radius:10px;
+  padding:10px 13px;font-size:11px;box-shadow:0 2px 12px rgba(0,0,0,.10);
+  pointer-events:none;
+}
+.lg-title{font-size:10px;font-weight:700;color:#9ca3af;text-transform:uppercase;letter-spacing:.08em;margin-bottom:7px}
+.lg-row{display:flex;align-items:center;gap:7px;margin-bottom:4px;color:#555;font-size:11px}
+.lg-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+
+/* Popup */
+.leaflet-popup-content-wrapper{border-radius:8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.15)}
+.pop-addr{font-weight:700;font-size:13px;color:#111}
+.pop-status{font-size:11px;color:#6b7280;margin-top:2px}
+.pop-price{font-size:12px;font-weight:600;color:#1d7a8c;margin-top:4px}
+.pop-btn{display:inline-block;margin-top:8px;font-size:11px;font-weight:600;color:#fff;background:#1d7a8c;padding:5px 11px;border-radius:5px;cursor:pointer;transition:background .15s}
+.pop-btn:hover{background:#165e6e}
+
+/* Geocode progress */
+#geo-bar{position:fixed;bottom:0;left:0;right:0;height:3px;background:rgba(29,122,140,.2);z-index:999;display:none}
+#geo-fill{height:100%;background:#1d7a8c;transition:width .3s}
+
+/* Brand watermark */
+#brand{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:290;font-size:10px;font-weight:700;color:#1d7a8c;opacity:.6;letter-spacing:.08em;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <button id="list-toggle-btn" onclick="toggleList()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    Properties
+  </button>
+
+  <div id="search-wrap">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input id="search" type="text" placeholder="Search address, agent, pocket…" oninput="onSearch(this.value)">
+  </div>
+
+  <div class="dd-wrap" id="pri-wrap">
+    <button class="dd-btn" id="pri-btn" onclick="toggleDD('pri-menu')">
+      <span id="pri-label">Priority</span><span class="chevron">▾</span>
+    </button>
+    <div class="dd-menu" id="pri-menu">
+      <label class="dd-opt"><input type="radio" name="priority" value="all" checked onchange="setPriority(this.value)"> All Priorities</label>
+      <label class="dd-opt"><span class="dd-dot" style="background:#ef4444"></span><input type="radio" name="priority" value="High" onchange="setPriority(this.value)"> High</label>
+      <label class="dd-opt"><span class="dd-dot" style="background:#f97316"></span><input type="radio" name="priority" value="Medium" onchange="setPriority(this.value)"> Medium</label>
+      <label class="dd-opt"><span class="dd-dot" style="background:#3b82f6"></span><input type="radio" name="priority" value="Low" onchange="setPriority(this.value)"> Low</label>
+      <label class="dd-opt"><span class="dd-dot" style="background:#9ca3af"></span><input type="radio" name="priority" value="Unverified" onchange="setPriority(this.value)"> Unverified</label>
+    </div>
+  </div>
+
+  <div class="dd-wrap" id="stat-wrap">
+    <button class="dd-btn" id="stat-btn" onclick="toggleDD('stat-menu')">
+      <span id="stat-label">Status</span><span class="chevron">▾</span>
+    </button>
+    <div class="dd-menu" id="stat-menu">
+      <label class="dd-opt"><input type="radio" name="status" value="all" checked onchange="setStatus(this.value)"> All Statuses</label>
+      <label class="dd-opt"><input type="radio" name="status" value="for-sale" onchange="setStatus(this.value)"> For Sale</label>
+      <label class="dd-opt"><input type="radio" name="status" value="sold" onchange="setStatus(this.value)"> Sold / New Owner</label>
+      <label class="dd-opt"><input type="radio" name="status" value="pending" onchange="setStatus(this.value)"> Pending</label>
+      <label class="dd-opt"><input type="radio" name="status" value="construction" onchange="setStatus(this.value)"> Under Construction</label>
+      <label class="dd-opt"><input type="radio" name="status" value="new-build" onchange="setStatus(this.value)"> Completed New Build</label>
+      <label class="dd-opt"><input type="radio" name="status" value="foreclosure" onchange="setStatus(this.value)"> Pre-Foreclosure</label>
+      <label class="dd-opt"><input type="radio" name="status" value="off-market" onchange="setStatus(this.value)"> Off Market</label>
+      <label class="dd-opt"><input type="radio" name="status" value="unknown" onchange="setStatus(this.value)"> Needs Verification</label>
+    </div>
+  </div>
+
+  <button id="focus-btn" onclick="enterFocus()">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+    Focus Map
+  </button>
+</div>
+
+<div id="result-badge"></div>
+<button id="focus-exit" onclick="exitFocus()">✕ Exit Focus Mode</button>
+
+<!-- LEFT PANEL -->
+<div id="list-panel">
+  <div id="list-panel-header">
+    <div>
+      <h2>Palisades Properties</h2>
+      <div class="sub" id="list-count">Loading…</div>
+    </div>
+    <button id="list-close" onclick="closeList()">✕</button>
+  </div>
+  <div id="list-body"></div>
+</div>
+
+<!-- RIGHT DETAIL PANEL -->
+<div id="detail-panel">
+  <div id="detail-header">
+    <div id="detail-header-top">
+      <div>
+        <div id="detail-addr">—</div>
+        <div id="detail-pocket"></div>
+      </div>
+      <button id="detail-close" onclick="closeDetail()">✕</button>
+    </div>
+    <div id="detail-badges"></div>
+  </div>
+  <div id="detail-tabs">
+    <button class="dtab active" data-tab="overview" onclick="switchTab(this)">Overview</button>
+    <button class="dtab" data-tab="agent" onclick="switchTab(this)">Agent / Broker</button>
+    <button class="dtab" data-tab="hazards" onclick="switchTab(this)">Hazards</button>
+    <button class="dtab" data-tab="notes" onclick="switchTab(this)">Notes</button>
+  </div>
+  <div id="detail-body">
+    <div id="tab-overview" class="tab-pane active"></div>
+    <div id="tab-agent" class="tab-pane"></div>
+    <div id="tab-hazards" class="tab-pane"></div>
+    <div id="tab-notes" class="tab-pane"></div>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="lg-title">Priority</div>
+  <div class="lg-row"><div class="lg-dot" style="background:#ef4444"></div>High</div>
+  <div class="lg-row"><div class="lg-dot" style="background:#f97316"></div>Medium</div>
+  <div class="lg-row"><div class="lg-dot" style="background:#3b82f6"></div>Low</div>
+  <div class="lg-row"><div class="lg-dot" style="background:#9ca3af"></div>Unverified</div>
+</div>
+
+<div id="brand">MILLÁN ARCHITECT · PALISADES TRACKER</div>
+<div id="geo-bar"><div id="geo-fill"></div></div>
+
+<script>
+// ═══════════════════════════════════════════════
+// DATA — 41 Properties
+// ═══════════════════════════════════════════════
+const PROPERTIES = [
+  { id:"rec10EpaxU372NaYQ", address:"1210 Las Lomas Pl", pocket:"Las Lomas Pl (cul-de-sac)", status:"Vacant Lot – Recently Sold (New Owner)", priority:"High", lotSqft:10405, zoning:"RE11-1", price:1225000, priceLabel:"$1,225,000 (sold)", agent:"Sue Kohl Team", brokerage:"Berkshire Hathaway HomeServices CA Properties", apn:"4420007016", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Sold", saleDate:null, notes:"Cul-de-sac lot, peek-a-boo ocean views, pool remains; escrow closed early April, new owner likely has no architect yet — top priority" },
+  { id:"recN45di1UQEoivOw", address:"1243 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Vacant Lot – Recently Sold (New Owner)", priority:"High", lotSqft:28603, zoning:"RE11-1", price:3500000, priceLabel:"$3,500,000 (sold)", agent:"Rod Aragon / Marcella Ketelhut", brokerage:"Sotheby's International Realty / Equity Union", apn:"4420008018", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Sold", saleDate:"2026-01-06", notes:"Large lot, home destroyed; new owner since Jan 2026; strong outreach target" },
+  { id:"recHZHoInPFcoIuEb", address:"854 Las Lomas Ave", pocket:"Las Lomas Ave (corner of Alcima Ave)", status:"Vacant Lot – Pending Sale", priority:"High", lotSqft:7324, zoning:"R1-1", price:1398000, priceLabel:"$1,398,000 (pending)", agent:"Shelton Wilder", brokerage:"Christie's International Real Estate SoCal", apn:"4420002020", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Pending", saleDate:null, notes:"Corner lot at Las Lomas & Alcima; recheck in 30-45 days" },
+  { id:"recCunXoLOnB7vETf", address:"949 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Pre-Foreclosure / Auction", priority:"High", lotSqft:67951, zoning:"RE11-1", price:5881926, priceLabel:"~$5,882,000 (Zestimate)", agent:"Michael Edlen", brokerage:"Coldwell Banker Realty", apn:"4420009037", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Pre-Foreclosure/Auction", saleDate:null, notes:"Still Pre-Foreclosure/Auction as of June 2026. Zestimate $6.46M. No auction date or direct agent contact available yet." },
+  { id:"recB7dJWZZMTygDUb", address:"15422 Albright St", pocket:"Alphabet Streets / North Village", status:"Vacant Lot – For Sale", priority:"High", lotSqft:9315, zoning:"R1H1", price:2750000, priceLabel:"$2,750,000", agent:"Aaron Kirman", brokerage:"Christie's International Real Estate SoCal", apn:"4422022010", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:null, notes:"Listed $2,750,000 — down from $6,487,500 pre-fire sale (Aug 2024). Large 9,327 sf lot, strong rebuild target once sold." },
+  { id:"recEywuxnNwV1mnnz", address:"955 Fiske St", pocket:"Alphabet Streets / North Village", status:"Vacant Lot – For Sale", priority:"High", lotSqft:5203, zoning:"R1V1", price:1995000, priceLabel:"$1,995,000", agent:"Ron Wynn", brokerage:"Compass", apn:"4423018017", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:null, notes:"Vacant lot post-debris-removal (prior home 2015, 3,640 sf). Clean-slate rebuild — strong architect target once sold." },
+  { id:"recLCPiNLbJA2sVnv", address:"1031 Hartzell St", pocket:"Alphabet Streets / North Village", status:"Vacant Lot – For Sale", priority:"High", lotSqft:5203, zoning:"R1V1", price:2200000, priceLabel:"$2,200,000", agent:"F. Ron Smith & David A. Berg", brokerage:"Compass", apn:"4423012022", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:null, notes:"Listed $2,200,000, raised from $1,850,000 — signals firming demand. Rebuild-ready lot." },
+  { id:"recZf0fEQkAQlY4rZ", address:"878 Hartzell St", pocket:"Alphabet Streets / North Village", status:"Vacant Lot – For Sale", priority:"High", lotSqft:5849, zoning:"R1V1", price:2350000, priceLabel:"$2,350,000", agent:"Cynthia Ambuehl", brokerage:"Christie's International Real Estate SoCal", apn:"4423026021", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:null, notes:"Fire-damaged home, RTI plans included. Originally designed by John Alden Cusick — design-sensitive rebuild opportunity." },
+  { id:"recmuEeKu7i0dWdos", address:"900 Fiske St", pocket:"Alphabet Streets / North Village", status:"Vacant Lot – For Sale", priority:"High", lotSqft:6171, zoning:"R1V1", price:2198000, priceLabel:"$2,198,000", agent:"David A. Berg & F. Ron Smith", brokerage:"Compass", apn:"4423019001", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:"2025-12-30", notes:"Corner lot, relisted at $2.2M with RTI plans. New owner will need architect to execute/revise plans." },
+  { id:"recdGDIzqhz5I7VOl", address:"1475 Via Cresta", pocket:"Via Cresta", status:"Vacant Lot – For Sale", priority:"High", lotSqft:63540, zoning:"RE40-1-H", price:4995000, priceLabel:"$4,995,000", agent:"Robert Radcliffe", brokerage:"Sotheby's International Realty", apn:"4420040008", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"For Sale", saleDate:null, notes:"Large lot, recent $1M price cut = motivated seller" },
+  { id:"recA3tOaWmsTBw87y", address:"1109 Maroney Ln", pocket:"Maroney Ln", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:15009, zoning:"LARE11", price:2995000, priceLabel:"$2,995,000", agent:"Laura Brau", brokerage:"Compass", apn:"4420009029", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"For Sale", saleDate:null, notes:"Active listing; track post-sale" },
+  { id:"recZAzAR47X7AIC0z", address:"1022 Maroney Ln", pocket:"Maroney Ln", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:14085, zoning:"LARE11", price:2995000, priceLabel:"$2,995,000", agent:"Ryan Jancula", brokerage:"Compass", apn:"4420009022", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"For Sale", saleDate:null, notes:"Active listing; track post-sale" },
+  { id:"recqSByhduhJd37aV", address:"1116 Maroney Ln", pocket:"Maroney Ln", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:11164, zoning:"LARE11", price:2750000, priceLabel:"$2,750,000", agent:"Heather Bell", brokerage:"The Agency", apn:"4420009034", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"For Sale", saleDate:null, notes:"Active listing; track post-sale" },
+  { id:"recsJclhNMXDUFLRs", address:"1228 Las Lomas Pl", pocket:"Las Lomas Pl", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:11164, zoning:"RE11-1", price:1995000, priceLabel:"$1,995,000", agent:"H. Blair Chang", brokerage:"The Agency", apn:"4420007039", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"For Sale", saleDate:null, notes:"169 days on market = motivated seller. No visible yard sign on 6/24 drive-by but Zillow confirms still active." },
+  { id:"recwRueEmaUYAPBJp", address:"16021 Anoka Dr", pocket:"Anoka Dr", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:13477, zoning:"RE11-1", price:2395000, priceLabel:"$2,395,000", agent:"Dan Urbach", brokerage:"Compass", apn:"4420007032", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"For Sale", saleDate:null, notes:"Drive-by 6/24: sign confirmed, matches Dan Urbach. He's also listing 1205 Las Lomas Pl — direct outreach candidate." },
+  { id:"recW8LqJtBGofrJzm", address:"1025 Las Pulgas Rd", pocket:"Las Pulgas Rd", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:12285, zoning:"LAR1", price:1950000, priceLabel:"$1,950,000", agent:"Susan Coletti", brokerage:"Compass", apn:"4420011008", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"For Sale", saleDate:null, notes:"Active listing; track post-sale" },
+  { id:"recJ9c9YpKW3kEu89", address:"921 Kagawa St", pocket:"Alphabet Streets / North Village", status:"Vacant Lot – For Sale", priority:"Medium", lotSqft:6499, zoning:"R1V1", price:2999000, priceLabel:"$2,999,000", agent:"Surinder Chinai", brokerage:"Compass", apn:"4423022019", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:null, notes:"Agent IS the longtime owner/seller (~20 yrs). 262 days on market — direct contact with negotiation leverage." },
+  { id:"recKk4ilss87YjyKW", address:"14816 Drummond St", pocket:"Alphabet Streets / North Village", status:"Completed New Construction – For Sale", priority:"Medium", lotSqft:5301, zoning:"R1V1", price:2998000, priceLabel:"$2,998,000", agent:"F. Ron Smith & David A. Berg", brokerage:"Compass", apn:"4423029010", hillside:"Unconfirmed", wui:"Yes", fireSeverity:"Very High", earthquake:"Unconfirmed", priceStatus:"For Sale", saleDate:null, notes:"Spec-built 2026, 4bd/4ba, 2,343 sf. Lower rebuild upside but useful as pricing comp and builder networking opportunity." },
+  { id:"recTqo93hf8FU5hXf", address:"1170 El Medio Ave", pocket:"El Medio Ave (El Medio Bluffs)", status:"Vacant Lot – Recently Sold (New Owner)", priority:"Medium", lotSqft:12438, zoning:"RE11-1", price:1350000, priceLabel:"$1,350,000 (sold 1/29/26)", agent:"Jaclyn Naidoo / Alec Traub", brokerage:"Rodeo Realty", apn:"4420007008", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Sold", saleDate:"2026-01-29", notes:"El Medio Bluffs — top 3 rebuild-permit neighborhood. Sold 1/29/26 for $1.35M. Strong outreach target." },
+  { id:"recVxOsJ5LZP4z0JY", address:"1205 Las Lomas Pl", pocket:"Las Lomas Pl", status:"Completed New Construction – For Sale", priority:"Medium", lotSqft:16912, zoning:"R1-1", price:null, priceLabel:"See notes", agent:"Dan Urbach", brokerage:"Compass", apn:"4420008011", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"For Sale", saleDate:null, notes:"Drive-by 6/24: FOR SALE sign with Dan Urbach. Completed spec home by Builder Direct Design Build." },
+  { id:"rec9l6uvjSsvV6b46", address:"16132 Alcima Ave", pocket:"Alcima Ave", status:"Completed New Construction – For Rent", priority:"Low", lotSqft:7894, zoning:"R1-1", price:25000, priceLabel:"$25,000/mo (rent)", agent:"Andrew Zhou / Aaron Zapata", brokerage:"Real Broker / IMPACT Properties", apn:"4420002029", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"For Rent", saleDate:null, notes:"Active FOR RENT listing, $25,000/mo (re-listed 4/30/26). 5bd/5.5ba, 4,752 sf, built 2016." },
+  { id:"recxxHlUPHCwXME0j", address:"1220 Las Lomas Pl", pocket:"Las Lomas Pl", status:"Under Construction – Rebuild (Post-Sale)", priority:"Low", lotSqft:11606, zoning:"RE11-1", price:3925000, priceLabel:"$3,925,000 (sold 7/12/23)", agent:"Sue Kohl Team", brokerage:"Berkshire Hathaway HomeServices CA Properties", apn:"4420007015", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Sold", saleDate:"2023-07-12", notes:"Drive-by 6/24: mid-rebuild confirmed. Owner acquired in 2023, likely already has architect engaged." },
+  { id:"recJrJI3YqurTKiLI", address:"821 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Standing Home (Survived Fire) – Sold", priority:"Low", lotSqft:5949, zoning:"R1-1", price:2239000, priceLabel:"$2,239,000 (sold)", agent:"Katrina Hulse", brokerage:"Sotheby's International Realty", apn:"4420010004", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Sold", saleDate:null, notes:"Survived fire intact, since sold. New owner likely already has plans." },
+  { id:"rec9pAEfq7vKJhjx0", address:"16058 Anoka Dr", pocket:"Anoka Dr", status:"Standing Home (Survived Fire) – For Sale", priority:"Low", lotSqft:35055, zoning:"RE15-1", price:34000000, priceLabel:"$34,000,000", agent:"Cynthia Ambuehl", brokerage:"Christie's International Real Estate SoCal", apn:"4420006005", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"For Sale", saleDate:null, notes:"Ultra-luxury intact estate; low priority for rebuild outreach" },
+  { id:"reczAI3uhExOU6BW3", address:"1459 Via Cresta", pocket:"Via Cresta", status:"Standing Home (Survived Fire) – For Sale", priority:"Low", lotSqft:54862, zoning:"RE40-1-H", price:9095000, priceLabel:"$9,095,000", agent:"Santiago Arana", brokerage:"The Agency", apn:"4420040010", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"For Sale", saleDate:null, notes:"Intact home; buyer may want renovation services" },
+  { id:"rec0tIMRFMwA3w7CF", address:"1105 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:9198, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420008004", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market. Drive-by 6/24: no activity." },
+  { id:"recAOZm2aiUiY2y3v", address:"815 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:6029, zoning:"R1-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420010003", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"recIVypktbY0Iwi8S", address:"851 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:5301, zoning:"R1-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420010009", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"reczf4T2dk1yaaUtr", address:"845 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:5818, zoning:"R1-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420010008", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Not Listed", saleDate:null, notes:"Intact, off-market, low priority unless remodel signal" },
+  { id:"recbHNPYCNHr6uWjm", address:"980 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:13422, zoning:"RE15-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420004026", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"rec5rk0hp68ok0oPa", address:"1204 Las Lomas Pl", pocket:"Las Lomas Pl (cul-de-sac)", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:9322, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420007017", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Direct neighbor of 1210 Las Lomas Pl (top priority). Intact, drive-by 6/24: no activity." },
+  { id:"rec6I5cHbAvy8th6C", address:"1231 Las Lomas Pl", pocket:"Las Lomas Pl (cul-de-sac)", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:13963, zoning:"R1H1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420008024", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Intact (newer build, 1973), survived fire, off market. Drive-by 6/24: no activity." },
+  { id:"recHLYpuTpkK2lKpK", address:"16001 Anoka Dr", pocket:"Anoka Dr", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:17102, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420007034", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"recdSqYQYer0cOvyS", address:"16007 Anoka Dr", pocket:"Anoka Dr", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:17679, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420007033", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"rec57FuWUeho4T84I", address:"16031 Anoka Dr", pocket:"Anoka Dr", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:15112, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420007031", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"rec265QDImmuVdd4J", address:"16037 Anoka Dr", pocket:"Anoka Dr", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:13933, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420007030", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Not Listed", saleDate:null, notes:"Intact, survived fire, off market." },
+  { id:"recIGKubMIWBAhl62", address:"1160 El Medio Ave", pocket:"El Medio Ave (El Medio Bluffs)", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:12724, zoning:"RE11-1", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420007007", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"No", priceStatus:"Not Listed", saleDate:null, notes:"El Medio Bluffs. Intact, off market. Drive-by 6/24: no activity." },
+  { id:"recEMaVGrllFcuObS", address:"1525 Lachman Ln", pocket:"Lachman Ln", status:"Standing Home (Survived Fire) – Off Market", priority:"Low", lotSqft:6776, zoning:"n/a", price:null, priceLabel:"Off market", agent:"n/a", brokerage:"n/a", apn:"4420035010", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Not Listed", saleDate:null, notes:"Intact, off-market, bordering reference point" },
+  { id:"recPn9eURippABtwV", address:"1221 Las Lomas Pl", pocket:"Las Lomas Pl (cul-de-sac)", status:"Status Unknown – Needs Verification", priority:"Unverified", lotSqft:null, zoning:"n/a", price:null, priceLabel:"Unknown", agent:"Unknown", brokerage:"Unknown", apn:"4420008009", hillside:"Unconfirmed", wui:"Unconfirmed", fireSeverity:"Unconfirmed", earthquake:"Unconfirmed", priceStatus:"Unknown", saleDate:null, notes:"Drive-by 6/24: no activity. Zillow redirects to Las Lomas Ave — recommend ZIMAS parcel lookup." },
+  { id:"recZT1EsRsI3XB9kb", address:"1201 Las Lomas Pl", pocket:"Las Lomas Pl (cul-de-sac)", status:"Status Unknown – Needs Verification", priority:"Unverified", lotSqft:16912, zoning:"R1-1", price:null, priceLabel:"Unknown", agent:"Unknown", brokerage:"Unknown", apn:"4420008011", hillside:"Yes", wui:"Yes", fireSeverity:"Very High", earthquake:"Yes", priceStatus:"Unknown", saleDate:null, notes:"Drive-by 6/24: no activity. Possible duplicate APN with 1205 Las Lomas Pl — verify via ZIMAS." },
+  { id:"reczZFctNki54RukQ", address:"1111 Las Lomas Ave", pocket:"Las Lomas Ave", status:"Status Unknown – Needs Verification", priority:"Unverified", lotSqft:null, zoning:"n/a", price:null, priceLabel:"Unknown", agent:"Unknown", brokerage:"Unknown", apn:"4420008005", hillside:"Unconfirmed", wui:"Unconfirmed", fireSeverity:"Unconfirmed", earthquake:"Unconfirmed", priceStatus:"Unknown", saleDate:null, notes:"Drive-by 6/24: no activity. No Zillow record — recommend ZIMAS parcel lookup." }
+];
+
+// ═══════════════════════════════════════════════
+// AGENTS — 24 records
+// ═══════════════════════════════════════════════
+const AGENTS = [
+  { id:"rec8xoEpYny42eUlY", name:"Dan Urbach", phone:"310-367-9865", email:"dan@danurbach.com", brokerage:"Compass", dre:"01147391", verification:"Confirmed", notes:"Active on 16021 Anoka Dr and 1205 Las Lomas Pl — multi-property contact, high outreach value." },
+  { id:"recJa0RwetP1BWsyp", name:"Sue Kohl Team", phone:"(310) 720-3400", email:"suekohl@gmail.com", brokerage:"Berkshire Hathaway HomeServices California Properties", dre:"00560679", verification:"Confirmed", notes:"Listing agent for 1220 Las Lomas Pl (sold 7/12/23) and 1210 Las Lomas Pl (sold ~Apr 2026)." },
+  { id:"rec4C5Bsfj7J7OcQk", name:"H. Blair Chang", phone:"(310) 560-7320", email:"bchang@theagencyre.com", brokerage:"The Agency", dre:"01248419", verification:"Confirmed", notes:"Alt line (424) 230-3703. Listing 1228 Las Lomas Pl." },
+  { id:"recsRFSk080eEhP6m", name:"Heather Bell", phone:"(310) 779-7211", email:"heather.bell@theagencyre.com", brokerage:"The Agency", dre:"01897826", verification:"Confirmed", notes:"Listing 1116 Maroney Ln." },
+  { id:"rec2Y3Im5kEN6OvYl", name:"Cynthia Ambuehl", phone:"(818) 489-0282", email:"cindy@cindyambuehl.com", brokerage:"Christie's International Real Estate Southern California", dre:"01821934", verification:"Confirmed", notes:"Listings: 878 Hartzell St and 16058 Anoka Dr." },
+  { id:"recFXTM0nWMAeAZya", name:"Robert Radcliffe", phone:"310-255-5454", email:null, brokerage:"Sotheby's International Realty", dre:"01132704", verification:"Confirmed", notes:"Listing 1475 Via Cresta. No public email — contact form only." },
+  { id:"recIGoElGBE54shrF", name:"Ryan Jancula", phone:"310-740-9719", email:"info@janculagroup.com", brokerage:"Compass", dre:"01904981", verification:"Confirmed", notes:"Listing 1022 Maroney Ln." },
+  { id:"rec29fUOwYpeCAlG6", name:"Laura Brau", phone:"310-650-4156", email:"laura.brau@compass.com", brokerage:"Compass", dre:"01931500", verification:"Confirmed", notes:"Listing 1109 Maroney Ln. Office: 310-500-1377." },
+  { id:"recdMyl06b3VGqdxo", name:"Susan Coletti", phone:"586-871-8461", email:"susan@susancoletti.com", brokerage:"Compass", dre:"01939461", verification:"Confirmed", notes:"Listing 1025 Las Pulgas Rd." },
+  { id:"recKXpowqvrasc3n8", name:"Rod Aragon", phone:"310-863-1652", email:null, brokerage:"Sotheby's International Realty", dre:"00978710", verification:"Confirmed", notes:"Co-listing 1243 Las Lomas Ave with Marcella Ketelhut." },
+  { id:"recqF56jvhPA0QdTP", name:"Marcella Ketelhut", phone:"805-630-8192", email:null, brokerage:"Equity Union", dre:"02044046", verification:"Confirmed", notes:"Co-listing 1243 Las Lomas Ave with Rod Aragon." },
+  { id:"recXqVuURkovmLQMD", name:"Santiago Arana", phone:"(310) 926-9808", email:null, brokerage:"The Agency", dre:"01492489", verification:"Confirmed", notes:"Listing 1459 Via Cresta." },
+  { id:"recf4cgKCEdLQEZRp", name:"Jaclyn Naidoo", phone:"(310) 968-0419", email:null, brokerage:"Rodeo Realty", dre:"01974475", verification:"Confirmed", notes:"Listed and dual-represented 1170 El Medio Ave sale (1/29/26). Co-listed with Alec Traub." },
+  { id:"recjo0dIHQXJHuGA5", name:"Alec Traub", phone:"(310) 502-2945", email:null, brokerage:"Rodeo Realty", dre:"01403054", verification:"Confirmed", notes:"Co-listing with Jaclyn Naidoo, 1170 El Medio Ave." },
+  { id:"recZSUG8faJUAfpiF", name:"Shelton Wilder", phone:"310-997-7059", email:"shelton@sheltonwilder.com", brokerage:"Christie's International Real Estate Southern California", dre:"01979656", verification:"Confirmed", notes:"Listing 854 Las Lomas Ave. Brokerage: 310-893-6223." },
+  { id:"recAulrylF2VcaPYB", name:"David A. Berg", phone:"310-500-3931", email:null, brokerage:"Compass", dre:"01481236", verification:"Needs Verification", notes:"Partners with F. Ron Smith on Alphabet Streets listings." },
+  { id:"recyjlSvDm0FoL7Vm", name:"F. Ron Smith", phone:"310-500-3931", email:null, brokerage:"Compass", dre:"00961954", verification:"Needs Verification", notes:"Partners with David A. Berg on multiple Alphabet Streets listings." },
+  { id:"rec0533rkVwpEEUbk", name:"Ron Wynn", phone:"310-963-9944", email:null, brokerage:"Compass", dre:"00420587", verification:"Needs Verification", notes:"Listing 955 Fiske St." },
+  { id:"rec12cZzz5DeLd2pb", name:"Aaron Kirman", phone:null, email:"https://aaronkirman.com/contact-us", brokerage:"Christie's International Real Estate SoCal", dre:"01296524", verification:"Needs Verification", notes:"Listing 15422 Albright St. Contact via form only." },
+  { id:"recJsdZDxNUuTuWTe", name:"Surinder Chinai", phone:"310-503-2185", email:null, brokerage:"Compass", dre:"01446635", verification:"Needs Verification", notes:"Listing AND longtime owner of 921 Kagawa St — direct seller contact." },
+  { id:"rec9ry234hr8rokiX", name:"Andrew Zhou", phone:null, email:null, brokerage:"Real Broker", dre:"02213320", verification:"Needs Verification", notes:"Co-listing 16132 Alcima Ave with Aaron Zapata." },
+  { id:"recH1aOLpZRPnOv8s", name:"Aaron Zapata", phone:null, email:null, brokerage:"IMPACT Properties, Inc.", dre:"01356534", verification:"Needs Verification", notes:"Co-listing 16132 Alcima Ave with Andrew Zhou." },
+  { id:"recuNS97bXig170yG", name:"Katrina Hulse", phone:"(310) 804-5035", email:"Katrina.Hulse@Sothebys.Realty", brokerage:"Sotheby's International Realty — Pacific Palisades Brokerage", dre:"02009033", verification:"Needs Verification", notes:"Involved in 821 Las Lomas Ave sale." },
+  { id:"recsWacObFkLW3TF8", name:"Ellen McCormick", phone:null, email:null, brokerage:"Berkshire Hathaway HomeServices California Properties", dre:null, verification:"Needs Verification", notes:"Buyer's agent on 7/12/23 sale of 1220 Las Lomas Pl. Historical only." }
+];
+
+// Precise coords for cul-de-sac cluster
+const HARDCODED_COORDS = {
+  'recZT1EsRsI3XB9kb': { lat:34.0547267, lng:-118.5351192 },
+  'rec5rk0hp68ok0oPa': { lat:34.0546716, lng:-118.5348823 },
+  'recVxOsJ5LZP4z0JY': { lat:34.0547344, lng:-118.5350916 },
+  'rec10EpaxU372NaYQ': { lat:34.0547521, lng:-118.5346940 },
+  'recxxHlUPHCwXME0j': { lat:34.0549575, lng:-118.5345563 },
+  'recPn9eURippABtwV': { lat:34.0547650, lng:-118.5349814 },
+  'recsJclhNMXDUFLRs': { lat:34.0549859, lng:-118.5345482 },
+  'rec6I5cHbAvy8th6C': { lat:34.0549839, lng:-118.5346909 }
+};
+
+// ═══════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════
+function priorityColor(p) {
+  if(p==='High') return '#ef4444';
+  if(p==='Medium') return '#f97316';
+  if(p==='Low') return '#3b82f6';
+  return '#9ca3af';
+}
+
+function statusCfg(s) {
+  if(!s) return {bg:'#f3f4f6',color:'#374151',short:'Unknown'};
+  const l=s.toLowerCase();
+  if(l.includes('for sale') && !l.includes('new construction') && !l.includes('completed')) return {bg:'#fef9c3',color:'#713f12',short:'For Sale'};
+  if(l.includes('pending')) return {bg:'#fed7aa',color:'#7c2d12',short:'Pending'};
+  if(l.includes('for rent')) return {bg:'#cffafe',color:'#164e63',short:'For Rent'};
+  if(l.includes('recently sold')||l.includes('new owner')) return {bg:'#d1fae5',color:'#064e3b',short:'New Owner'};
+  if(l.includes('completed new construction')) return {bg:'#99f6e4',color:'#134e4a',short:'New Build'};
+  if(l.includes('sold')) return {bg:'#dbeafe',color:'#1e3a8a',short:'Sold'};
+  if(l.includes('under construction')) return {bg:'#e0e7ff',color:'#3730a3',short:'Under Const.'};
+  if(l.includes('pre-foreclosure')||l.includes('auction')) return {bg:'#fde68a',color:'#78350f',short:'Foreclosure'};
+  if(l.includes('off market')||l.includes('not listed')) return {bg:'#f3f4f6',color:'#374151',short:'Off Market'};
+  if(l.includes('unknown')||l.includes('needs verification')) return {bg:'#fee2e2',color:'#7f1d1d',short:'Needs Verification'};
+  return {bg:'#f3f4f6',color:'#374151',short:s.split('–')[0].trim()};
+}
+
+function statusMatchFilter(status, f) {
+  if(f==='all') return true;
+  const s=(status||'').toLowerCase();
+  if(f==='for-sale') return s.includes('for sale') && !s.includes('standing') && !s.includes('completed new');
+  if(f==='sold') return s.includes('sold')||s.includes('new owner');
+  if(f==='pending') return s.includes('pending');
+  if(f==='construction') return s.includes('under construction');
+  if(f==='new-build') return s.includes('completed new construction');
+  if(f==='foreclosure') return s.includes('foreclosure')||s.includes('auction');
+  if(f==='off-market') return s.includes('off market')||s.includes('not listed')||s.includes('standing home');
+  if(f==='unknown') return s.includes('unknown')||s.includes('needs verification');
+  return true;
+}
+
+function fmtLot(n) {
+  if(!n) return '—';
+  return n.toLocaleString()+' sf / '+(n/43560).toFixed(2)+' ac';
+}
+
+function hzChip(label,val) {
+  if(!val||val==='n/a') return `<span class="hz hz-u">${label}: —</span>`;
+  const v=val.toLowerCase();
+  if(v==='very high') return `<span class="hz hz-vh">${label}: Very High</span>`;
+  if(v==='yes') return `<span class="hz hz-y">${label}: Yes</span>`;
+  if(v==='no') return `<span class="hz hz-n">${label}: No</span>`;
+  return `<span class="hz hz-u">${label}: ${val}</span>`;
+}
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let map, markers={}, selectedId=null;
+let listOpen=false, detailOpen=false, focusMode=false;
+let activePriority='all', activeStatus='all', searchQ='';
+
+// ═══════════════════════════════════════════════
+// MAP INIT
+// ═══════════════════════════════════════════════
+map = L.map('map',{zoomControl:false}).setView([34.047,-118.538],15);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+  attribution:'© OpenStreetMap © CARTO', maxZoom:19
+}).addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+map.on('click', () => {
+  closeAllDD();
+  if(detailOpen) closeDetail();
+});
+
+// ═══════════════════════════════════════════════
+// GEOCODE
+// ═══════════════════════════════════════════════
+const GEO_KEY='pp_geo_v3';
+let geoCache={};
+try{geoCache=JSON.parse(localStorage.getItem(GEO_KEY)||'{}');}catch(e){}
+function saveGeo(){try{localStorage.setItem(GEO_KEY,JSON.stringify(geoCache));}catch(e){}}
+
+function addMarker(p,lat,lng){
+  const col=priorityColor(p.priority);
+  const icon=L.divIcon({
+    html:`<div style="width:18px;height:18px;border-radius:50%;background:${col};border:2.5px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.5)"></div>`,
+    className:'',iconSize:[18,18],iconAnchor:[9,9]
+  });
+  const sc=statusCfg(p.status);
+  const m=L.marker([lat,lng],{icon});
+  m.bindPopup(`
+    <div style="padding:2px 0">
+      <div class="pop-addr">${p.address}</div>
+      <div class="pop-status">${p.status}</div>
+      ${p.price?`<div class="pop-price">${p.priceLabel}</div>`:''}
+      <div class="pop-btn" onclick="openDetail('${p.id}')">View details →</div>
+    </div>
+  `,{maxWidth:230});
+  m.addTo(map);
+  markers[p.id]=m;
+}
+
+async function geocodeOne(addr){
+  const q=encodeURIComponent(addr+', Pacific Palisades, CA 90272');
+  const res=await fetch(`https://nominatim.openstreetmap.org/search?q=${q}&format=json&limit=1`,{headers:{'Accept-Language':'en-US'}});
+  const d=await res.json();
+  if(d&&d.length) return {lat:parseFloat(d[0].lat),lng:parseFloat(d[0].lon)};
+  return null;
+}
+
+async function geocodeAll(){
+  PROPERTIES.forEach(p=>{
+    if(HARDCODED_COORDS[p.id]){
+      addMarker(p,HARDCODED_COORDS[p.id].lat,HARDCODED_COORDS[p.id].lng);
+    } else if(geoCache[p.id]){
+      addMarker(p,geoCache[p.id].lat,geoCache[p.id].lng);
+    }
+  });
+  const need=PROPERTIES.filter(p=>!HARDCODED_COORDS[p.id]&&!geoCache[p.id]);
+  if(!need.length) return;
+  const bar=document.getElementById('geo-bar'), fill=document.getElementById('geo-fill');
+  bar.style.display='block';
+  for(let i=0;i<need.length;i++){
+    fill.style.width=((i/need.length)*100)+'%';
+    try{
+      const c=await geocodeOne(need[i].address);
+      if(c){geoCache[need[i].id]=c; saveGeo(); addMarker(need[i],c.lat,c.lng);}
+    }catch(e){}
+    await new Promise(r=>setTimeout(r,1100));
+  }
+  fill.style.width='100%';
+  setTimeout(()=>{bar.style.display='none';},600);
+}
+
+// ═══════════════════════════════════════════════
+// FILTER
+// ═══════════════════════════════════════════════
+function getFiltered(){
+  return PROPERTIES.filter(p=>{
+    if(activePriority!=='all' && p.priority!==activePriority) return false;
+    if(!statusMatchFilter(p.status,activeStatus)) return false;
+    if(searchQ){
+      const q=searchQ.toLowerCase();
+      return (p.address||'').toLowerCase().includes(q)||
+             (p.agent||'').toLowerCase().includes(q)||
+             (p.brokerage||'').toLowerCase().includes(q)||
+             (p.pocket||'').toLowerCase().includes(q)||
+             (p.apn||'').toLowerCase().includes(q);
+    }
+    return true;
+  });
+}
+
+function updateMarkers(){
+  const hasF=activePriority!=='all'||activeStatus!=='all'||searchQ;
+  const fids=hasF?new Set(getFiltered().map(p=>p.id)):null;
+  Object.entries(markers).forEach(([id,m])=>{
+    const match=!hasF||fids.has(id);
+    m.setOpacity(match?1:0.07);
+    m.setZIndexOffset(match?500:-500);
+    const p=PROPERTIES.find(x=>x.id===id);
+    if(p){
+      const col=match?priorityColor(p.priority):'#d1d5db';
+      const sz=match&&hasF?22:18;
+      const bw=match&&hasF?'3px':'2.5px';
+      m.setIcon(L.divIcon({
+        html:`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${col};border:${bw} solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.5)"></div>`,
+        className:'',iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]
+      }));
+    }
+  });
+  // result badge
+  const badge=document.getElementById('result-badge');
+  if(hasF){
+    const n=fids?fids.size:PROPERTIES.length;
+    badge.textContent=n+' of '+PROPERTIES.length+' properties';
+    badge.classList.add('show');
+  } else {
+    badge.classList.remove('show');
+  }
+}
+
+// ═══════════════════════════════════════════════
+// LIST PANEL
+// ═══════════════════════════════════════════════
+function renderList(){
+  const filtered=getFiltered();
+  const pOrder={High:0,Medium:1,Low:2,Unverified:3};
+  filtered.sort((a,b)=>(pOrder[a.priority]??3)-(pOrder[b.priority]??3)||(a.address||'').localeCompare(b.address));
+  document.getElementById('list-count').textContent=filtered.length+' of '+PROPERTIES.length+' properties';
+
+  const body=document.getElementById('list-body');
+  if(!filtered.length){
+    body.innerHTML='<div style="text-align:center;padding:40px 20px;color:#9ca3af;font-size:13px">No properties match the current filters.</div>';
+    return;
+  }
+  body.innerHTML=filtered.map(p=>{
+    const sc=statusCfg(p.status);
+    const dot=priorityColor(p.priority);
+    return `<div class="prop-card${p.id===selectedId?' selected':''}" onclick="selectFromList('${p.id}')">
+      <div style="display:flex;align-items:flex-start;gap:6px">
+        <div style="flex:1">
+          <div class="card-addr">${p.address}</div>
+          <div class="card-pocket">${p.pocket||''}</div>
+        </div>
+        <div class="p-dot" style="background:${dot};margin-top:3px" title="${p.priority}"></div>
+      </div>
+      <div class="card-row">
+        <span class="stat-pill" style="background:${sc.bg};color:${sc.color}">${sc.short}</span>
+        ${p.lotSqft?`<span style="font-size:10px;color:#9ca3af">${p.lotSqft.toLocaleString()} sf</span>`:''}
+        <span class="card-price">${p.priceLabel||''}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selectFromList(id){
+  selectedId=id;
+  renderList();
+  const m=markers[id];
+  if(m){map.panTo(m.getLatLng());m.openPopup();}
+}
+
+function toggleList(){
+  listOpen=!listOpen;
+  document.getElementById('list-panel').classList.toggle('open',listOpen);
+  document.getElementById('list-toggle-btn').classList.toggle('active',listOpen);
+  if(listOpen) renderList();
+}
+function closeList(){listOpen=false;document.getElementById('list-panel').classList.remove('open');document.getElementById('list-toggle-btn').classList.remove('active');}
+
+// ═══════════════════════════════════════════════
+// DETAIL PANEL
+// ═══════════════════════════════════════════════
+function openDetail(id){
+  const p=PROPERTIES.find(x=>x.id===id);
+  if(!p) return;
+  selectedId=id;
+
+  // Header
+  document.getElementById('detail-addr').textContent=p.address;
+  document.getElementById('detail-pocket').textContent=p.pocket||'';
+  const sc=statusCfg(p.status);
+  const pc=priorityColor(p.priority);
+  document.getElementById('detail-badges').innerHTML=`
+    <span class="badge" style="background:rgba(0,0,0,.2)">${p.status||'Unknown'}</span>
+    <span class="badge">${p.priority} Priority</span>
+  `;
+
+  // Overview tab
+  document.getElementById('tab-overview').innerHTML=`
+    <div class="sec-title">Property</div>
+    <div class="fg">
+      <div class="f"><div class="fl">APN</div><div class="fv hl">${p.apn||'—'}</div></div>
+      <div class="f"><div class="fl">Zoning</div><div class="fv hl">${(p.zoning&&p.zoning!=='n/a')?p.zoning:'—'}</div></div>
+      <div class="f"><div class="fl">Lot Size</div><div class="fv">${fmtLot(p.lotSqft)}</div></div>
+      <div class="f"><div class="fl">Pocket</div><div class="fv">${p.pocket||'—'}</div></div>
+      <div class="f"><div class="fl">Price</div><div class="fv hl">${p.priceLabel||'—'}</div></div>
+      <div class="f"><div class="fl">Market Status</div><div class="fv">${p.priceStatus||'—'}</div></div>
+      ${p.saleDate?`<div class="f"><div class="fl">Sale Date</div><div class="fv">${p.saleDate}</div></div>`:''}
+    </div>
+    <div class="sec-title">Agent on Record</div>
+    <div class="fg">
+      <div class="f full"><div class="fl">Agent</div><div class="fv">${(p.agent&&p.agent!=='n/a'&&p.agent!=='Unknown')?p.agent:'<span class="em">None / Off market</span>'}</div></div>
+      <div class="f full"><div class="fl">Brokerage</div><div class="fv">${(p.brokerage&&p.brokerage!=='n/a'&&p.brokerage!=='Unknown')?p.brokerage:'<span class="em">—</span>'}</div></div>
+    </div>
+  `;
+
+  // Agent tab
+  const agentNames=(p.agent||'').toLowerCase().split(/[\/,&]+/).map(s=>s.trim()).filter(Boolean);
+  const matched=AGENTS.filter(a=>agentNames.some(n=>n&&a.name.toLowerCase().split(' ').every(part=>n.includes(part.toLowerCase()))));
+  let agHTML='';
+  if(matched.length){
+    matched.forEach(a=>{
+      agHTML+=`<div class="agent-card">
+        <div class="agent-name">${a.name}</div>
+        <div class="fg">
+          <div class="f"><div class="fl">Brokerage</div><div class="fv">${a.brokerage||'—'}</div></div>
+          <div class="f"><div class="fl">DRE #</div><div class="fv">${a.dre||'—'}</div></div>
+          <div class="f"><div class="fl">Phone</div><div class="fv">${a.phone?`<a href="tel:${a.phone.replace(/\D/g,'')}">${a.phone}</a>`:'<span class="em">Not found</span>'}</div></div>
+          <div class="f"><div class="fl">Email</div><div class="fv">${a.email&&!a.email.startsWith('http')?`<a href="mailto:${a.email}">${a.email}</a>`:a.email?`<a href="${a.email}" target="_blank">Contact form</a>`:'<span class="em">Not found</span>'}</div></div>
+          <div class="f full"><div class="fl">Verification</div><div class="fv" style="color:${a.verification==='Confirmed'?'#16a34a':'#d97706'}">${a.verification}</div></div>
+          ${a.notes?`<div class="f full"><div class="fl">Notes</div><div class="fv" style="font-size:12px;color:#555">${a.notes}</div></div>`:''}
+        </div>
+      </div>`;
+    });
+  } else {
+    agHTML=`<div class="agent-card">
+      <div class="agent-name" style="color:#555">${(p.agent&&p.agent!=='n/a'&&p.agent!=='Unknown')?p.agent:'No agent on file'}</div>
+      ${(p.brokerage&&p.brokerage!=='n/a'&&p.brokerage!=='Unknown')?`<div class="fv" style="margin-top:4px;font-size:12px;color:#6b7280">${p.brokerage}</div>`:''}
+      <div style="font-size:11px;color:#9ca3af;margin-top:8px;font-style:italic">Full contact record not yet in agent database.</div>
+    </div>`;
+  }
+  document.getElementById('tab-agent').innerHTML=`<div class="sec-title" style="margin-top:0">Agent / Broker Contact</div>${agHTML}`;
+
+  // Hazards tab
+  document.getElementById('tab-hazards').innerHTML=`
+    <div class="sec-title" style="margin-top:0">Hazard Designations</div>
+    <div class="hz-row">
+      ${hzChip('Fire Severity',p.fireSeverity)}
+      ${hzChip('Hillside Area',p.hillside)}
+      ${hzChip('WUI Fire Area',p.wui)}
+      ${hzChip('Earthquake/Landslide',p.earthquake)}
+    </div>
+    <div class="sec-title">Property</div>
+    <div class="fg">
+      <div class="f"><div class="fl">Zoning</div><div class="fv">${(p.zoning&&p.zoning!=='n/a')?p.zoning:'—'}</div></div>
+      <div class="f"><div class="fl">APN</div><div class="fv">${p.apn||'—'}</div></div>
+      <div class="f full"><div class="fl">Lot Size</div><div class="fv">${fmtLot(p.lotSqft)}</div></div>
+    </div>
+    <div style="margin-top:14px;padding:10px 12px;background:#fef9c3;border:1px solid #fde68a;border-radius:7px;font-size:11px;color:#713f12;line-height:1.6">
+      All tracked properties are in the <strong>Very High Fire Severity Zone</strong> and Wildland-Urban Interface (WUI), consistent with the January 2025 Palisades Fire burn area. Confirm hillside and earthquake designations via <a href="https://zimas.lacity.org" target="_blank" style="color:#713f12">ZIMAS</a> for permit planning.
+    </div>
+  `;
+
+  // Notes tab
+  document.getElementById('tab-notes').innerHTML=`
+    <div class="sec-title" style="margin-top:0">Research Notes</div>
+    <div class="notes-box">${p.notes?p.notes.replace(/\n/g,'<br>'):'<span style="color:#9ca3af;font-style:italic">No notes recorded.</span>'}</div>
+    <div class="sec-title">Data Sources</div>
+    <div style="font-size:12px;color:#6b7280;line-height:1.6">Sourced from Zillow, Compass.com, individual agent sites, and field drive-bys. Coordinates geocoded via OpenStreetMap Nominatim. Zoning via <a href="https://zimas.lacity.org" target="_blank">ZIMAS</a>. Verify before use in client-facing materials.</div>
+  `;
+
+  switchTabById('overview');
+  detailOpen=true;
+  document.getElementById('detail-panel').classList.add('open');
+  renderList();
+
+  // Also pan map
+  const mk=markers[id];
+  if(mk) map.panTo(mk.getLatLng());
+}
+
+function closeDetail(){
+  detailOpen=false;
+  selectedId=null;
+  document.getElementById('detail-panel').classList.remove('open');
+  renderList();
+}
+
+function switchTab(btn){
+  const tab=btn.dataset.tab;
+  document.querySelectorAll('.dtab').forEach(t=>t.classList.toggle('active',t===btn));
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
+}
+function switchTabById(tab){
+  document.querySelectorAll('.dtab').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab));
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
+}
+
+// ═══════════════════════════════════════════════
+// FILTER EVENTS
+// ═══════════════════════════════════════════════
+function onSearch(v){
+  searchQ=v.trim();
+  renderList();
+  updateMarkers();
+}
+function setPriority(v){
+  activePriority=v;
+  const btn=document.getElementById('pri-btn');
+  const lbl=document.getElementById('pri-label');
+  lbl.textContent=v==='all'?'Priority':v+' Priority';
+  btn.classList.toggle('active-filter',v!=='all');
+  document.getElementById('pri-menu').classList.remove('open');
+  renderList();
+  updateMarkers();
+}
+function setStatus(v){
+  activeStatus=v;
+  const btn=document.getElementById('stat-btn');
+  const lbl=document.getElementById('stat-label');
+  const labels={all:'Status','for-sale':'For Sale','sold':'Sold/New Owner','pending':'Pending','construction':'Under Construction','new-build':'New Build','foreclosure':'Foreclosure','off-market':'Off Market','unknown':'Needs Verification'};
+  lbl.textContent=labels[v]||'Status';
+  btn.classList.toggle('active-filter',v!=='all');
+  document.getElementById('stat-menu').classList.remove('open');
+  renderList();
+  updateMarkers();
+}
+
+// ═══════════════════════════════════════════════
+// DROPDOWNS
+// ═══════════════════════════════════════════════
+function toggleDD(id){
+  const el=document.getElementById(id);
+  const isOpen=el.classList.contains('open');
+  closeAllDD();
+  if(!isOpen) el.classList.add('open');
+}
+function closeAllDD(){
+  document.querySelectorAll('.dd-menu').forEach(m=>m.classList.remove('open'));
+}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.dd-wrap')) closeAllDD();
+});
+
+// ═══════════════════════════════════════════════
+// FOCUS MODE
+// ═══════════════════════════════════════════════
+function enterFocus(){
+  focusMode=true;
+  document.getElementById('topbar').classList.add('hidden');
+  if(listOpen) document.getElementById('list-panel').style.visibility='hidden';
+  if(detailOpen) document.getElementById('detail-panel').style.visibility='hidden';
+  document.getElementById('legend').style.display='none';
+  document.getElementById('focus-exit').style.display='block';
+  document.getElementById('result-badge').classList.remove('show');
+}
+function exitFocus(){
+  focusMode=false;
+  document.getElementById('topbar').classList.remove('hidden');
+  if(listOpen) document.getElementById('list-panel').style.visibility='visible';
+  if(detailOpen) document.getElementById('detail-panel').style.visibility='visible';
+  document.getElementById('legend').style.display='block';
+  document.getElementById('focus-exit').style.display='none';
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(focusMode) exitFocus();
+    else if(detailOpen) closeDetail();
+    else if(listOpen) closeList();
+    closeAllDD();
+  }
+});
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+renderList();
+geocodeAll();
+</script>
+</body>
+</html>
